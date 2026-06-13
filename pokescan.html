@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PokéScan — Pokémon Karten Scanner & Preisrechner</title>
+  <meta name="description" content="Scanne Pokémon-Karten und finde aktuelle Preise.">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #ffffff; --bg2: #fef7ed; --bg3: #f9fafb;
+      --text: #111827; --text2: #6b7280; --text3: #9ca3af;
+      --border: #e5e7eb; --border2: #d1d5db;
+      --red: #ef4444; --red-light: #fef2f2;
+      --green: #059669; --green-light: #ecfdf5;
+      --yellow: #d97706; --yellow-light: #fffbeb;
+      --blue: #2563eb; --blue-light: #eff6ff;
+      --purple: #7c3aed; --purple-light: #f5f3ff;
+      --pink: #db2777; --pink-light: #fdf2f8;
+      --gray: #6b7280; --gray-light: #f3f4f6;
+      --radius: 12px; --radius-sm: 8px; --radius-xs: 6px;
+      --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+      --shadow-md: 0 4px 6px -1px rgba(0,0,0,.08), 0 2px 4px -2px rgba(0,0,0,.06);
+      --shadow-lg: 0 10px 15px -3px rgba(0,0,0,.08), 0 4px 6px -4px rgba(0,0,0,.05);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a; --bg2: #1e1b2e; --bg3: #1e293b;
+        --text: #f1f5f9; --text2: #94a3b8; --text3: #64748b;
+        --border: #334155; --border2: #475569;
+        --red-light: #1c0a0a; --green-light: #0a1c14;
+        --yellow-light: #1c1a0a; --blue-light: #0a1428;
+        --purple-light: #160f28; --pink-light: #1c0a16;
+        --gray-light: #1e293b;
+        --shadow: 0 1px 3px rgba(0,0,0,.3); --shadow-md: 0 4px 6px rgba(0,0,0,.3);
+        --shadow-lg: 0 10px 15px rgba(0,0,0,.3);
+      }
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(180deg, var(--bg2) 0%, var(--bg) 30%, var(--bg) 70%, var(--bg2) 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+
+    /* Header */
+    header {
+      background: var(--bg); border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 100;
+    }
+    .header-inner { max-width: 1100px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--red), var(--yellow));
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 8px rgba(239,68,68,.3);
+    }
+    .logo-icon svg { width: 20px; height: 20px; }
+    .logo h1 { font-size: 18px; font-weight: 700; letter-spacing: -.3px; }
+    .logo small { font-size: 11px; color: var(--text2); display: block; margin-top: -2px; }
+    .api-badge {
+      font-size: 10px; padding: 3px 8px; border-radius: 20px;
+      border: 1px solid var(--yellow); color: var(--yellow);
+      background: var(--yellow-light);
+    }
+
+    /* Tabs */
+    .tabs-container { max-width: 1100px; margin: 0 auto; padding: 24px 16px 0; width: 100%; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; border-radius: var(--radius); padding: 4px; background: var(--gray-light); border: 1px solid var(--border); }
+    .tab {
+      padding: 10px 16px; border-radius: var(--radius-sm); border: none;
+      background: transparent; color: var(--text2); font-size: 14px; font-weight: 500;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all .2s;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { background: var(--bg); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+    .tab svg { width: 16px; height: 16px; }
+
+    /* Main */
+    main { flex: 1; max-width: 1100px; margin: 0 auto; padding: 24px 16px; width: 100%; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* Search */
+    .search-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+    .search-input-wrap { position: relative; flex: 1; }
+    .search-input-wrap svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text3); }
+    .search-input {
+      width: 100%; padding: 10px 12px 10px 38px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--bg); color: var(--text); font-size: 14px; outline: none; transition: border-color .2s;
+    }
+    .search-input:focus { border-color: var(--red); box-shadow: 0 0 0 3px rgba(239,68,68,.1); }
+    .search-input::placeholder { color: var(--text3); }
+    .btn {
+      padding: 10px 20px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 14px; font-weight: 500;
+      cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all .15s; white-space: nowrap;
+    }
+    .btn:hover { background: var(--gray-light); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--red), #dc2626); color: #fff; border: none;
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+    .btn svg { width: 16px; height: 16px; }
+
+    /* Quick filters */
+    .quick-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+    .filter-tag {
+      padding: 4px 12px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text2); font-size: 12px; cursor: pointer;
+      transition: all .15s;
+    }
+    .filter-tag:hover { border-color: var(--red); color: var(--red); background: var(--red-light); }
+
+    /* Results grid */
+    .results-info { font-size: 13px; color: var(--text2); margin-bottom: 16px; }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+    @media (max-width: 480px) { .card-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+
+    /* Card */
+    .poke-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; cursor: pointer; transition: all .2s; box-shadow: var(--shadow);
+    }
+    .poke-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: var(--border2); }
+    .poke-card-img { aspect-ratio: 2.5/3.5; background: var(--gray-light); display: flex; align-items: center; justify-content: center; position: relative; padding: 8px; }
+    .poke-card-img img { height: 100%; width: 100%; object-fit: contain; transition: transform .3s; }
+    .poke-card:hover .poke-card-img img { transform: scale(1.04); }
+    .poke-card-rarity {
+      position: absolute; top: 6px; right: 6px; font-size: 9px; padding: 2px 7px;
+      border-radius: 10px; font-weight: 600; backdrop-filter: blur(4px);
+    }
+    .rarity-ultra-hyper { background: rgba(217,119,6,.15); color: #b45309; border: 1px solid rgba(217,119,6,.3); }
+    .rarity-secret { background: rgba(124,58,237,.15); color: #7c3aed; border: 1px solid rgba(124,58,237,.3); }
+    .rarity-holo { background: rgba(37,99,235,.15); color: #2563eb; border: 1px solid rgba(37,99,235,.3); }
+    .rarity-rare { background: rgba(5,150,105,.15); color: #059669; border: 1px solid rgba(5,150,105,.3); }
+    .rarity-common { background: var(--gray-light); color: var(--gray); }
+    .poke-card-body { padding: 10px 12px; }
+    .poke-card-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .poke-card-set { font-size: 11px; color: var(--text2); display: flex; gap: 4px; margin-top: 2px; }
+    .poke-card-price { margin-top: 6px; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--green); }
+    .poke-card-price svg { width: 14px; height: 14px; }
+
+    /* Skeletons */
+    .skeleton { background: linear-gradient(90deg, var(--gray-light) 25%, var(--border) 50%, var(--gray-light) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; border-radius: var(--radius-xs); }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* Pagination */
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 24px; }
+    .pagination span { font-size: 13px; color: var(--text2); }
+
+    /* Scan */
+    .scan-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    @media (min-width: 768px) { .scan-grid { grid-template-columns: 1fr 1fr; } }
+    .scan-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; box-shadow: var(--shadow);
+    }
+    .scan-box h3 { font-size: 15px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .scan-box h3 svg { color: var(--yellow); }
+    .scan-preview {
+      aspect-ratio: 4/3; border: 2px dashed var(--border); border-radius: var(--radius-sm);
+      background: var(--gray-light); display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; color: var(--text3); font-size: 13px; position: relative; overflow: hidden; margin-bottom: 12px;
+    }
+    .scan-preview img, .scan-preview video { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
+    .scan-preview svg { width: 40px; height: 40px; opacity: .3; }
+    .scan-preview .close-btn {
+      position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%;
+      background: var(--red); color: #fff; border: none; cursor: pointer; display: flex;
+      align-items: center; justify-content: center; z-index: 2; box-shadow: var(--shadow-md);
+    }
+    .scan-preview .close-btn svg { width: 14px; height: 14px; opacity: 1; }
+    .scan-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .scan-status { display: flex; align-items: center; gap: 8px; padding: 16px 0; color: var(--text2); font-size: 13px; justify-content: center; }
+    .spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--red); border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Detail Modal */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 200;
+      align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px);
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--bg); border-radius: var(--radius); max-width: 700px; width: 100%;
+      max-height: 90vh; overflow-y: auto; box-shadow: var(--shadow-lg);
+      animation: modalIn .2s ease-out;
+    }
+    @keyframes modalIn { from { transform: scale(.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .modal-grid { display: grid; grid-template-columns: 1fr; }
+    @media (min-width: 640px) { .modal-grid { grid-template-columns: 1fr 1fr; } }
+    .modal-img {
+      background: linear-gradient(135deg, var(--gray-light), var(--bg3));
+      padding: 24px; display: flex; align-items: center; justify-content: center;
+      min-height: 300px;
+    }
+    .modal-img img { max-height: 450px; width: auto; border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); }
+    .modal-info { padding: 24px; }
+    .modal-info h2 { font-size: 20px; font-weight: 700; margin-bottom: 16px; }
+    .modal-info-section { margin-bottom: 14px; }
+    .modal-info-label { font-size: 12px; color: var(--text3); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; display: flex; align-items: center; gap: 4px; }
+    .modal-info-label svg { width: 14px; height: 14px; }
+    .modal-info-value { font-size: 14px; }
+    .modal-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge {
+      font-size: 11px; padding: 3px 10px; border-radius: 20px; font-weight: 500;
+      display: inline-flex; align-items: center;
+    }
+    .badge-type { background: var(--blue-light); color: var(--blue); }
+    .badge-rarity { background: var(--green-light); color: var(--green); border: 1px solid rgba(5,150,105,.2); }
+    .badge-outline { border: 1px solid var(--border); color: var(--text2); background: transparent; }
+    .modal-divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+    .price-section h4 { font-size: 13px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+    .price-section h4 svg { width: 14px; height: 14px; }
+    .price-section-title { font-size: 11px; color: var(--text3); font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .3px; }
+    .price-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .price-box { background: var(--gray-light); border-radius: var(--radius-xs); padding: 8px 10px; }
+    .price-box-label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: .5px; }
+    .price-box-value { font-size: 14px; font-weight: 600; margin-top: 2px; }
+    .price-box-value.green { color: var(--green); font-weight: 700; }
+    .modal-close {
+      position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%;
+      background: var(--bg); border: 1px solid var(--border); cursor: pointer; display: flex;
+      align-items: center; justify-content: center; z-index: 5; transition: all .15s;
+    }
+    .modal-close:hover { background: var(--gray-light); }
+    .modal-close svg { width: 16px; height: 16px; }
+
+    /* Footer */
+    footer { border-top: 1px solid var(--border); margin-top: auto; }
+    footer p { max-width: 1100px; margin: 0 auto; padding: 12px 16px; font-size: 11px; color: var(--text3); text-align: center; }
+    footer strong { color: var(--text2); }
+
+    /* Empty state */
+    .empty-state { background: var(--gray-light); border-radius: var(--radius); padding: 40px 20px; text-align: center; color: var(--text3); }
+    .empty-state svg { width: 40px; height: 40px; opacity: .3; margin-bottom: 12px; }
+    .empty-state p { font-size: 13px; }
+
+    /* Error */
+    .error-box { background: var(--red-light); border: 1px solid rgba(239,68,68,.2); border-radius: var(--radius-sm); padding: 12px 16px; color: var(--red); font-size: 13px; margin-bottom: 16px; }
+    .scan-result-box { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 16px; }
+    .scan-result-box h4 { font-size: 12px; color: var(--text3); font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; gap: 4px; }
+    .scan-result-box h4 svg { color: var(--yellow); width: 14px; height: 14px; }
+    .scan-result-box .card-name { font-size: 17px; font-weight: 700; }
+    .scan-result-box .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .scan-result-box .badges .badge { font-size: 10px; }
+
+    /* Responsive scan card grid */
+    .scan-results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-height: 500px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </div>
+        <div>
+          <h1>PokéScan</h1>
+          <small>Karten scanner & Preisrechner</small>
+        </div>
+      </div>
+      <span class="api-badge">Pokémon TCG API</span>
+    </div>
+  </header>
+
+  <!-- Tabs -->
+  <div class="tabs-container">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('scan')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+        <span>Scan</span>
+      </button>
+      <button class="tab" onclick="switchTab('search')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Suche</span>
+      </button>
+    </div>
+  </div>
+
+  <main>
+    <!-- ====== SCAN TAB ====== -->
+    <div id="tab-scan" class="tab-content active">
+      <div class="scan-grid">
+        <!-- Left: Camera / Upload -->
+        <div class="scan-box">
+          <h3>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.287 1.288L3 12l5.8 1.9a2 2 0 0 1 1.288 1.287L12 21l1.9-5.8a2 2 0 0 1 1.287-1.288L21 12l-5.8-1.9a2 2 0 0 1-1.288-1.287Z"/></svg>
+            Karte scannen
+          </h3>
+          <div class="scan-preview" id="scanPreview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            <p>Foto machen oder Bild hochladen</p>
+          </div>
+
+          <div class="scan-btns" id="scanBtns">
+            <button class="btn" onclick="startCamera()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+              Kamera
+            </button>
+            <button class="btn" onclick="document.getElementById('fileInput').click()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              Upload
+            </button>
+          </div>
+          <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="handleFileUpload(event)">
+
+          <div id="scanStatus"></div>
+        </div>
+
+        <!-- Right: Scan Results -->
+        <div id="scanResults">
+          <div class="empty-state">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            <p>Fotografiere eine Pokémon-Karte oder lade ein Bild hoch, um den Preis zu ermitteln.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== SEARCH TAB ====== -->
+    <div id="tab-search" class="tab-content">
+      <div class="search-bar">
+        <div class="search-input-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" class="search-input" id="searchInput" placeholder='z.B. "Charizard", "Pikachu VMAX", "Blastoise ex"...' onkeydown="if(event.key==='Enter')doSearch(1)">
+        </div>
+        <button class="btn" id="searchBtn" onclick="doSearch(1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          Suchen
+        </button>
+      </div>
+
+      <div class="quick-filters" id="quickFilters"></div>
+
+      <div id="searchResults">
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <p>Gib einen Kartennamen ein oder klicke auf einen Schnellfilter.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer>
+    <p>Preise von <strong>Cardmarket</strong> & <strong>TCGPlayer</strong> — Daten von der Pokémon TCG API</p>
+  </footer>
+
+  <!-- Detail Modal -->
+  <div class="modal-overlay" id="modal" onclick="if(event.target===this)closeModal()">
+    <div class="modal" id="modalContent"></div>
+  </div>
+
+<script>
+const API = 'https://api.pokemontcg.io/v2';
+let searchPage = 1, searchTotal = 0, currentQuery = '';
+let cameraStream = null, scanImageData = null;
+
+/* ---- Init ---- */
+document.addEventListener('DOMContentLoaded', () => {
+  const names = ['Pikachu','Charizard','Mewtwo','Lugia','Gengar','Eevee','Umbreon','Rayquaza'];
+  const wrap = document.getElementById('quickFilters');
+  names.forEach(n => {
+    const tag = document.createElement('span');
+    tag.className = 'filter-tag';
+    tag.textContent = n;
+    tag.onclick = () => { document.getElementById('searchInput').value = n; doSearch(1, n); };
+    wrap.appendChild(tag);
+  });
+});
+
+/* ---- Tabs ---- */
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', (i===0&&tab==='scan')||(i===1&&tab==='search')));
+  document.getElementById('tab-scan').classList.toggle('active', tab==='scan');
+  document.getElementById('tab-search').classList.toggle('active', tab==='search');
+}
+
+/* ---- Price normalization ---- */
+function normalizeCard(card) {
+  // Cardmarket
+  const cm = card.cardmarket?.prices;
+  if (cm) {
+    card._cm = {
+      low: cm.lowPrice ?? null, mid: cm.trendPrice ?? null,
+      high: cm.avg30 ?? cm.trendPrice ?? null,
+      market: cm.averageSellPrice ?? cm.trendPrice ?? null
+    };
+  }
+  // TCGPlayer — pick best tier
+  const tp = card.tcgplayer?.prices;
+  if (tp) {
+    const order = ['1stEditionHolofoil','unlimitedHolofoil','holofoil','reverseHolofoil','normal'];
+    let best = null;
+    for (const t of order) { if (tp[t]) { best = tp[t]; break; } }
+    card._tp = best ? { low: best.low??null, mid: best.mid??null, high: best.high??null, market: best.market??null } : null;
+  }
+  return card;
+}
+
+function fmtPrice(v) { return v != null ? v.toFixed(2) + ' €' : 'N/A'; }
+function fmtUSD(v) { return v != null ? '$' + v.toFixed(2) : 'N/A'; }
+function fmtNum(n) { if (n >= 1e6) return (n/1e6).toFixed(1)+'M'; if (n >= 1e3) return (n/1e3).toFixed(1)+'K'; return String(n); }
+
+function rarityClass(r) {
+  if (!r) return 'rarity-common';
+  if (r.includes('Secret')) return 'rarity-secret';
+  if (r.includes('Ultra') && (r.includes('Rare') || r.includes('Hyper'))) return 'rarity-ultra-hyper';
+  if (r.includes('Holo')) return 'rarity-holo';
+  if (r.includes('Rare')) return 'rarity-rare';
+  return 'rarity-common';
+}
+
+/* ---- Search ---- */
+async function doSearch(page, query) {
+  const q = query || document.getElementById('searchInput').value.trim();
+  if (!q) return;
+  currentQuery = q; searchPage = page;
+  const btn = document.getElementById('searchBtn');
+  btn.disabled = true; btn.innerHTML = '<div class="spinner"></div> Suchen...';
+
+  const container = document.getElementById('searchResults');
+  container.innerHTML = '<div class="card-grid">' + Array(8).fill('<div><div class="skeleton" style="aspect-ratio:2.5/3.5"></div><div style="padding:10px 12px"><div class="skeleton" style="height:14px;width:75%;margin-bottom:6px"></div><div class="skeleton" style="height:12px;width:50%;margin-bottom:6px"></div><div class="skeleton" style="height:14px;width:35%"></div></div></div>').join('') + '</div>';
+
+  try {
+    const res = await fetch(`${API}/cards?q=${encodeURIComponent('name:"'+q+'"')}&page=${page}&pageSize=12&orderBy=-set.releaseDate`);
+    const data = await res.json();
+    const cards = (data.data || []).map(normalizeCard);
+    searchTotal = data.totalCount || 0;
+    renderSearchResults(cards, q);
+  } catch(e) {
+    container.innerHTML = '<div class="error-box">Fehler beim Laden. Bitte versuche es erneut.</div>';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg> Suchen';
+  }
+}
+
+function renderSearchResults(cards, query) {
+  const container = document.getElementById('searchResults');
+  if (!cards.length) {
+    container.innerHTML = '<div class="empty-state"><p>Keine Karten für "'+query+'" gefunden.</p></div>';
+    return;
+  }
+  let html = `<div class="results-info">${fmtNum(searchTotal)} Ergebnisse für "${query}"</div>`;
+  html += '<div class="card-grid">' + cards.map(c => cardHTML(c)).join('') + '</div>';
+  if (searchTotal > 12) {
+    html += `<div class="pagination">
+      <button class="btn" ${searchPage<=1?'disabled':''} onclick="doSearch(${searchPage-1})">← Zurück</button>
+      <span>Seite ${searchPage}</span>
+      <button class="btn" ${searchPage*12>=searchTotal?'disabled':''} onclick="doSearch(${searchPage+1})">Weiter →</button>
+    </div>`;
+  }
+  container.innerHTML = html;
+}
+
+function cardHTML(c) {
+  const price = c._cm?.market != null ? fmtPrice(c._cm.market) : (c._tp?.market != null ? fmtUSD(c._tp.market) : '');
+  const priceIcon = c._cm?.market != null
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>'
+    : (c._tp?.market != null ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>' : '');
+  return `<div class="poke-card" onclick='openModal(${JSON.stringify(c).replace(/'/g,"&#39;")})'>
+    <div class="poke-card-img">
+      <img src="${c.images.small}" alt="${c.name}" loading="lazy">
+      ${c.rarity ? `<span class="poke-card-rarity ${rarityClass(c.rarity)}">${c.rarity}</span>` : ''}
+    </div>
+    <div class="poke-card-body">
+      <div class="poke-card-name">${c.name}</div>
+      <div class="poke-card-set">${c.set?.name||''} ${c.number?'#'+c.number:''}</div>
+      ${price ? `<div class="poke-card-price">${priceIcon} ${price}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+/* ---- Modal ---- */
+function openModal(c) {
+  c = normalizeCard(c);
+  const hasCM = c._cm && (c._cm.market != null || c._cm.low != null);
+  const hasTP = c._tp && (c._tp.market != null || c._tp.low != null);
+  let priceHTML = '';
+  if (hasCM) {
+    priceHTML += `<div class="price-section"><div class="price-section-title">Cardmarket (EU)</div>
+      <div class="price-grid">
+        <div class="price-box"><div class="price-box-label">Markt</div><div class="price-box-value green">${fmtPrice(c._cm.market)}</div></div>
+        <div class="price-box"><div class="price-box-label">Niedrig</div><div class="price-box-value">${fmtPrice(c._cm.low)}</div></div>
+        <div class="price-box"><div class="price-box-label">Mittel</div><div class="price-box-value">${fmtPrice(c._cm.mid)}</div></div>
+        <div class="price-box"><div class="price-box-label">Hoch</div><div class="price-box-value">${fmtPrice(c._cm.high)}</div></div>
+      </div></div>`;
+  }
+  if (hasTP) {
+    priceHTML += `<div class="price-section"><div class="price-section-title">TCGPlayer (US)</div>
+      <div class="price-grid">
+        <div class="price-box"><div class="price-box-label">Markt</div><div class="price-box-value green">${fmtUSD(c._tp.market)}</div></div>
+        <div class="price-box"><div class="price-box-label">Niedrig</div><div class="price-box-value">${fmtUSD(c._tp.low)}</div></div>
+        <div class="price-box"><div class="price-box-label">Mittel</div><div class="price-box-value">${fmtUSD(c._tp.mid)}</div></div>
+        <div class="price-box"><div class="price-box-label">Hoch</div><div class="price-box-value">${fmtUSD(c._tp.high)}</div></div>
+      </div></div>`;
+  }
+  if (!hasCM && !hasTP) priceHTML = '<p style="font-size:13px;color:var(--text3);font-style:italic">Keine Preisdaten verfügbar.</p>';
+
+  document.getElementById('modalContent').innerHTML = `
+    <div class="modal-grid">
+      <div class="modal-img"><img src="${c.images.large}" alt="${c.name}"></div>
+      <div class="modal-info" style="position:relative">
+        <button class="modal-close" onclick="closeModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+        <h2>${c.name}</h2>
+        <div class="modal-info-section">
+          <div class="modal-info-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg> Set</div>
+          <div class="modal-info-value">${c.set?.name||'Unbekannt'} ${c.number?'— #'+c.number:''}</div>
+        </div>
+        ${c.types?.length ? `<div class="modal-info-section"><div class="modal-info-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Typ</div>
+          <div class="modal-badges">${c.types.map(t=>`<span class="badge badge-type">${t}</span>`).join('')}</div></div>` : ''}
+        ${c.hp ? `<div class="modal-info-section"><div class="modal-info-label">HP</div><div class="modal-info-value" style="font-weight:700;color:var(--red)">${c.hp}</div></div>` : ''}
+        ${c.rarity ? `<div class="modal-info-section"><div class="modal-info-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> Seltenheit</div><span class="badge badge-rarity">${c.rarity}</span></div>` : ''}
+        <hr class="modal-divider">
+        <div class="price-section">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg> Preisübersicht</h4>
+          ${priceHTML}
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('modal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+/* ---- Camera ---- */
+async function startCamera() {
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const preview = document.getElementById('scanPreview');
+    preview.innerHTML = `<video id="camVideo" autoplay playsInline style="width:100%;height:100%;object-fit:cover"></video>
+      <button class="close-btn" onclick="resetScan()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      <button class="btn btn-primary" style="position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:2" onclick="capturePhoto()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="3"/><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/></svg>
+        Foto aufnehmen
+      </button>`;
+    document.getElementById('camVideo').srcObject = cameraStream;
+    document.getElementById('scanBtns').style.display = 'none';
+  } catch(e) {
+    document.getElementById('scanStatus').innerHTML = '<div class="error-box">Kamera nicht verfügbar. Bitte nutze den Upload.</div>';
+  }
+}
+
+function capturePhoto() {
+  const video = document.getElementById('camVideo');
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  scanImageData = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+  stopCamera();
+  showScanPreview();
+}
+
+function stopCamera() {
+  if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+}
+
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { scanImageData = reader.result.split(',')[1]; showScanPreview(); };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+}
+
+function showScanPreview() {
+  const preview = document.getElementById('scanPreview');
+  preview.innerHTML = `<img src="data:image/jpeg;base64,${scanImageData}" alt="Gescannte Karte">
+    <button class="close-btn" onclick="resetScan()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>`;
+  document.getElementById('scanBtns').style.display = 'none';
+  // Show scan button
+  document.getElementById('scanStatus').innerHTML = `<button class="btn btn-primary" style="width:100%" onclick="doScan()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.287 1.288L3 12l5.8 1.9a2 2 0 0 1 1.288 1.287L12 21l1.9-5.8a2 2 0 0 1 1.287-1.288L21 12l-5.8-1.9a2 2 0 0 1-1.288-1.287Z"/></svg>
+    Karte erkennen & Preis finden
+  </button>`;
+}
+
+function resetScan() {
+  stopCamera();
+  scanImageData = null;
+  const preview = document.getElementById('scanPreview');
+  preview.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg><p>Foto machen oder Bild hochladen</p>`;
+  document.getElementById('scanBtns').style.display = 'grid';
+  document.getElementById('scanStatus').innerHTML = '';
+  document.getElementById('scanResults').innerHTML = `<div class="empty-state">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+    <p>Fotografiere eine Pokémon-Karte oder lade ein Bild hoch, um den Preis zu ermitteln.</p></div>`;
+}
+
+/* ---- Scan (client-side only: image preview + manual search) ---- */
+function doScan() {
+  // Without a backend/AI, we show the image and let the user type the name to search
+  const container = document.getElementById('scanResults');
+  container.innerHTML = `
+    <div class="scan-result-box">
+      <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.287 1.288L3 12l5.8 1.9a2 2 0 0 1 1.288 1.287L12 21l1.9-5.8a2 2 0 0 1 1.287-1.288L21 12l-5.8-1.9a2 2 0 0 1-1.288-1.287Z"/></svg> Bild aufgenommen</h4>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:10px">Gib den Kartennamen ein, um den Preis zu finden:</p>
+      <div class="search-bar" style="margin-bottom:0">
+        <input type="text" class="search-input" id="scanSearchInput" placeholder="Kartenname eingeben..." style="padding-left:12px"
+          onkeydown="if(event.key==='Enter'){switchTab('search');document.getElementById('searchInput').value=this.value;doSearch(1,this.value);}">
+        <button class="btn btn-primary" onclick="switchTab('search');document.getElementById('searchInput').value=document.getElementById('scanSearchInput').value;doSearch(1,document.getElementById('scanSearchInput').value);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          Suchen
+        </button>
+      </div>
+    </div>`;
+  document.getElementById('scanSearchInput').focus();
+}
+</script>
+</body>
+</html>
